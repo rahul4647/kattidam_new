@@ -1,0 +1,6 @@
+numpy
+matplotlib
+shapely
+sentence-transformers
+requests
+torch

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Column Layout — Corner Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wght@500;600;700;800&display=swap');
+
+  :root{
+    --paper:#faf8f3;
+    --sheet:#ffffff;
+    --ink:#22252b;
+    --ink-soft:#5a5f68;
+    --rule:#c9c3b4;
+    --living:#f4e6cf;
+    --bedroom:#dbe6ee;
+    --kitchen:#dfe9d6;
+    --bathroom:#e6dfee;
+    --balcony:#e9e6dc;
+    --column:#22252b;
+    --column-flag:#b23b2e;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    background-image:
+      linear-gradient(var(--rule) 1px, transparent 1px),
+      linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+    background-size:28px 28px;
+    background-position:-1px -1px;
+    font-family:'Archivo',system-ui,sans-serif;
+    color:var(--ink);
+    min-height:100vh;
+    padding:28px 20px 40px;
+  }
+
+  .wrap{max-width:1180px;margin:0 auto;}
+
+  .masthead{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:24px;
+    border-bottom:2.5px solid var(--ink);
+    padding-bottom:14px;
+    margin-bottom:18px;
+    flex-wrap:wrap;
+  }
+  .masthead h1{
+    font-size:22px;
+    font-weight:800;
+    letter-spacing:0.02em;
+    margin:0 0 4px;
+    text-transform:uppercase;
+  }
+  .masthead .brief{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12.5px;
+    color:var(--ink-soft);
+    max-width:640px;
+    line-height:1.5;
+  }
+  .masthead .tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;
+    color:var(--ink-soft);
+    text-align:right;
+    line-height:1.7;
+  }
+  .masthead .tag b{color:var(--ink);}
+
+  .sheet-frame{
+    background:var(--sheet);
+    border:1.5px solid var(--ink);
+    box-shadow:0 1px 0 var(--ink), 4px 4px 0 rgba(34,37,43,0.06);
+    display:grid;
+    grid-template-columns:1fr 260px;
+  }
+  @media (max-width:760px){
+    .sheet-frame{grid-template-columns:1fr;}
+  }
+
+  .stage{
+    padding:20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:520px;
+    border-right:1.5px solid var(--ink);
+  }
+  @media (max-width:760px){ .stage{border-right:none; border-bottom:1.5px solid var(--ink);} }
+
+  #plan-svg{width:100%; height:auto; max-height:76vh;}
+
+  .side{
+    padding:18px 18px 14px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .side h2{
+    font-size:10.5px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin:0 0 8px;
+    border-bottom:1px solid var(--rule);
+    padding-bottom:6px;
+  }
+
+  .legend-row{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    margin-bottom:6px;
+  }
+  .swatch{width:13px;height:13px;border:1.3px solid var(--ink); flex:none;}
+  .swatch.col{background:var(--column);}
+
+  .facts{font-family:'IBM Plex Mono',monospace; font-size:11.5px; line-height:1.85; color:var(--ink);}
+  .facts .k{color:var(--ink-soft);}
+
+  .ctrl{font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-soft); line-height:1.9;}
+  .ctrl label{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;}
+  .ctrl input[type=range]{width:110px;}
+  .ctrl .val{color:var(--ink); font-weight:600; min-width:34px; text-align:right;}
+
+  .titleblock{
+    margin-top:auto;
+    border-top:1.5px solid var(--ink);
+    padding-top:10px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    color:var(--ink-soft);
+    line-height:1.6;
+  }
+  .titleblock b{color:var(--ink); font-size:11px;}
+
+  footer{
+    max-width:1180px;
+    margin:14px auto 0;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10.5px;
+    color:var(--ink-soft);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div>
+      <h1>Column Layout — Corner Engine</h1>
+      <div class="brief">Takes the same WKT wall geometry as the floor-plan engine and derives a structural column grid: clusters wall-corner vertices into junctions, filters to true corner/T/+ nodes, and fits a column box centered on each — sized to stay strictly inside the local wall thickness.</div>
+    </div>
+    <div class="tag">PLAN <b id="plan-id-tag">—</b><br>MODE <b>corner-junctions only</b><br>COLUMNS <b id="col-count-tag">—</b></div>
+  </div>
+
+  <div class="sheet-frame">
+    <div class="stage">
+      <svg id="plan-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="side">
+      <div>
+        <h2>Room Key</h2>
+        <div id="legend"></div>
+      </div>
+      <div>
+        <h2>Column Symbol</h2>
+        <div class="legend-row"><span class="swatch col"></span>RCC column (corner-fit box)</div>
+      </div>
+      <div>
+        <h2>Fit Controls</h2>
+        <div class="ctrl">
+          <label>Corner snap tol. <span class="val" id="snapVal">14</span>
+            <input type="range" id="snapSlider" min="4" max="30" value="14" step="1">
+          </label>
+          <label>Column clearance <span class="val" id="clearVal">1.5</span>
+            <input type="range" id="clearSlider" min="0" max="4" value="1.5" step="0.1">
+          </label>
+          <label>Corner-angle max <span class="val" id="angleVal">40</span>°
+            <input type="range" id="angleSlider" min="10" max="80" value="40" step="1">
+          </label>
+        </div>
+      </div>
+      <div>
+        <h2>Plan Facts</h2>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="titleblock">
+        <b>COLUMN ENGINE</b><br>
+        wall-vertex clustering<br>
+        corner classification · box fit
+      </div>
+    </div>
+  </div>
+
+</div>
+<footer>Column boxes are derived geometrically from wall-junction geometry (design-grid units); not a structural design — verify against actual loads, spans, and code with a structural engineer before construction.</footer>
+
+<script>
+/* ============================================================
+   COLUMN LAYOUT ENGINE
+   Input: same plan JSON schema as the floor-plan layout engine
+   (spec + geometry_wkt, with a "wall" MULTIPOLYGON of double-line
+   wall outlines). This block only needs geometry_wkt.wall,
+   geometry_wkt.living/bedroom/etc (for room tint context), and
+   spec.meta.wall_depth. Swap PLAN_DATA for any plan of the same shape.
+   ============================================================ */
+
+const PLAN_DATA = {"plan_id": 255, "prompt": "Design a 2BHK residential floor plan with 1 living, 2 bedrooms, 1 kitchen, 2 bathrooms (6 rooms total), aspect ratio around 1.30. Entry through living 0.", "spec": {"meta": {"bhk": 2, "total_rooms": 6, "aspect_ratio": 1.3, "canvas_size": [256, 256], "wall_depth": 5.125125125125125, "entry_room": "living_0"}, "rooms": [{"id": "living_0", "type": "living", "area_frac": 0.307, "grid_pos": "top-center", "aspect_ratio": 2.29, "width_frac": 0.883, "height_frac": 0.498}, {"id": "bedroom_0", "type": "bedroom", "area_frac": 0.245, "grid_pos": "bottom-right", "aspect_ratio": 1.16, "width_frac": 0.434, "height_frac": 0.486}, {"id": "bedroom_1", "type": "bedroom", "area_frac": 0.217, "grid_pos": "bottom-center", "aspect_ratio": 1.02, "width_frac": 0.383, "height_frac": 0.486}, {"id": "kitchen_0", "type": "kitchen", "area_frac": 0.081, "grid_pos": "top-right", "aspect_ratio": 1.01, "width_frac": 0.232, "height_frac": 0.299}, {"id": "bathroom_1", "type": "bathroom", "area_frac": 0.063, "grid_pos": "bottom-left", "aspect_ratio": 0.61, "width_frac": 0.159, "height_frac": 0.339}, {"id": "bathroom_0", "type": "bathroom", "area_frac": 0.053, "grid_pos": "top-left", "aspect_ratio": 0.65, "width_frac": 0.151, "height_frac": 0.303}], "adjacency": [{"from": "living_0", "to": "bedroom_0", "via": "via_door", "from_wall": "south", "to_wall": "north"}, {"from": "living_0", "to": "bathroom_0", "via": "via_door", "from_wall": "west", "to_wall": "east"}, {"from": "living_0", "to": "bedroom_1", "via": "via_door", "from_wall": "south", "to_wall": "north"}, {"from": "living_0", "to": "kitchen_0", "via": "via_door", "from_wall": "east", "to_wall": "west"}, {"from": "bedroom_1", "to": "bathroom_1", "via": "via_door", "from_wall": "west", "to_wall": "east"}, {"from": "living_0", "to": "bathroom_1", "via": "via_opening", "from_wall": "west", "to_wall": "east"}, {"from": "bedroom_0", "to": "bedroom_1", "via": "via_opening", "from_wall": "west", "to_wall": "east"}], "front_door": {"attached_to": "living_0", "wall": "west"}}, "geometry_wkt": {"living": "POLYGON ((225.93259926593262 29.213213213213216, 85.41875208541876 29.213213213213216, 85.41875208541876 92.08141474808141, 1.1102230246251565e-16 92.08141474808141, 1.1102230246251565e-16 94.51584918251585, -1.1102230246251565e-16 94.51584918251585, -1.1102230246251565e-16 126.6332999666333, 1.1102230246251565e-16 126.6332999666333, 1.1102230246251565e-16 127.70103436770106, 225.93259926593262 127.70103436770106, 225.93259926593262 89.39082405739073, 224.86496486486487 89.39082405739073, 166.43863843843846 89.39082405739073, 166.43863843843846 30.280847614280944, 224.86496486486487 30.280847614280944, 224.86496486486487 35.405972739406074, 225.93259926593262 35.405972739406074, 225.93259926593262 29.213213213213216))", "bedroom": "MULTIPOLYGON (((256 130.6906906906907, 144.8702035368702 130.6906906906907, 144.8702035368702 226.7867867867868, 256 226.7867867867868, 256 130.6906906906907)), ((43.7344010677344 226.7867867867868, 141.88054721388056 226.7867867867868, 141.88054721388056 130.6906906906907, 43.7344010677344 130.6906906906907, 43.7344010677344 226.7867867867868)))", "bathroom": "MULTIPOLYGON (((82.4290957624291 89.09175842509177, 82.4290957624291 29.213213213213216, 43.7344010677344 29.213213213213216, 43.7344010677344 89.09175842509177, 82.4290957624291 89.09175842509177)), ((40.74474474474474 197.74441107774442, 40.74474474474474 130.6906906906907, 0 130.6906906906907, 0 197.74441107774442, 40.74474474474474 197.74441107774442)))", "kitchen": "POLYGON ((224.86496486486487 89.39082405739073, 225.93259926593262 89.39082405739073, 225.93259926593262 84.94904894894896, 225.93269926593263 84.94904894894896, 225.93269926593263 35.405972739406074, 224.86496486486487 35.405972739406074, 224.86496486486487 30.280847614280944, 166.43863843843846 30.280847614280944, 166.43863843843846 89.39082405739073, 224.86496486486487 89.39082405739073))", "wall": "MULTIPOLYGON (((261.1251251251251 126.6332999666333, 229.98998998999 126.6332999666333, 229.98998998999 119.7997997997998, 224.86486486486487 119.7997997997998, 224.86486486486487 126.6332999666333, 173.6136136136136 126.6332999666333, 173.6136136136136 131.75842509175843, 254.93226559893228 131.75842509175843, 254.93226559893228 154.65065065065065, 260.0573907240574 154.65065065065065, 260.0573907240574 131.75842509175843, 261.1251251251251 131.75842509175843, 261.1251251251251 126.6332999666333)), ((145.93793793793793 225.71905238571907, 145.93793793793793 126.6332999666333, 72.47781114447781 126.6332999666333, 72.47781114447781 131.75842509175843, 140.8128128128128 131.75842509175843, 140.8128128128128 225.71905238571907, 39.67701034367701 225.71905238571907, 39.67701034367701 230.8441775108442, 260.0573907240574 230.8441775108442, 260.0573907240574 203.85185185185185, 254.93226559893228 203.85185185185185, 254.93226559893228 225.71905238571907, 145.93793793793793 225.71905238571907)), ((231.05772439105775 25.155822489155824, 39.67701034367701 25.155822489155824, 39.67701034367701 50.0980980980981, 44.802135468802135 50.0980980980981, 44.802135468802135 30.280947614280947, 81.36136136136136 30.280947614280947, 81.36136136136136 93.14914914914915, 86.48648648648648 93.14914914914915, 86.48648648648648 30.280947614280947, 224.86486486486487 30.280947614280947, 224.86486486486487 35.40607273940608, 229.98998998999 35.40607273940608, 229.98998998999 30.280947614280947, 231.05772439105775 30.280947614280947, 231.05772439105775 25.155822489155824)), ((229.98998998999 84.94894894894895, 224.86486486486487 84.94894894894895, 224.86486486486487 89.39072405739073, 166.43843843843845 89.39072405739073, 166.43843843843845 94.51584918251585, 229.98998998999 94.51584918251585, 229.98998998999 84.94894894894895)), ((44.802135468802135 88.02402402402403, 44.802135468802135 70.5985985985986, 39.67701034367701 70.5985985985986, 39.67701034367701 88.02402402402403, -4.057390724057391 88.02402402402403, -4.057390724057391 94.51584918251585, 1.0677344010677345 94.51584918251585, 1.0677344010677345 93.14914914914915, 56.419085752419086 93.14914914914915, 56.419085752419086 88.02402402402403, 44.802135468802135 88.02402402402403)), ((-4.057390724057391 126.6332999666333, -4.057390724057391 201.80180180180182, 10.29295962629296 201.80180180180182, 10.29295962629296 196.6766766766767, 1.0677344010677345 196.6766766766767, 1.0677344010677345 131.75842509175843, 39.67701034367701 131.75842509175843, 39.67701034367701 148.5005005005005, 44.802135468802135 148.5005005005005, 44.802135468802135 126.6332999666333, -4.057390724057391 126.6332999666333)), ((30.451785118451788 196.6766766766767, 30.451785118451788 201.80180180180182, 44.802135468802135 201.80180180180182, 44.802135468802135 174.4678011344678, 39.67701034367701 174.4678011344678, 39.67701034367701 196.6766766766767, 30.451785118451788 196.6766766766767)))", "door": "MULTIPOLYGON (((145.93793793793793 126.6332999666333, 145.93793793793793 131.75842509175843, 173.6136136136136 131.75842509175843, 173.6136136136136 126.6332999666333, 145.93793793793793 126.6332999666333)), ((56.419085752419086 88.02402402402403, 56.419085752419086 93.14914914914915, 81.36136136136136 93.14914914914915, 81.36136136136136 88.02402402402403, 56.419085752419086 88.02402402402403)), ((44.802135468802135 126.6332999666333, 44.802135468802135 131.75842509175843, 72.47781114447781 131.75842509175843, 72.47781114447781 126.6332999666333, 44.802135468802135 126.6332999666333)), ((44.802135468802135 148.5005005005005, 39.67701034367701 148.5005005005005, 39.67701034367701 174.4678011344678, 44.802135468802135 174.4678011344678, 44.802135468802135 148.5005005005005)))", "window": "MULTIPOLYGON (((44.802135468802135 50.0980980980981, 39.67701034367701 50.0980980980981, 39.67701034367701 70.5985985985986, 44.802135468802135 70.5985985985986, 44.802135468802135 50.0980980980981)), ((229.98998998999 94.51584918251585, 224.86486486486487 94.51584918251585, 224.86486486486487 119.7997997997998, 229.98998998999 119.7997997997998, 229.98998998999 94.51584918251585)), ((229.98998998999 35.40607273940608, 224.86486486486487 35.40607273940608, 224.86486486486487 84.94894894894895, 229.98998998999 84.94894894894895, 229.98998998999 35.40607273940608)), ((260.0573907240574 154.65065065065065, 254.93226559893228 154.65065065065065, 254.93226559893228 203.85185185185185, 260.0573907240574 203.85185185185185, 260.0573907240574 154.65065065065065)), ((10.29295962629296 196.6766766766767, 10.29295962629296 201.80180180180182, 30.451785118451788 201.80180180180182, 30.451785118451788 196.6766766766767, 10.29295962629296 196.6766766766767)), ((44.802135468802135 201.80180180180182, 39.67701034367701 201.80180180180182, 39.67701034367701 225.71905238571907, 44.802135468802135 225.71905238571907, 44.802135468802135 201.80180180180182)))", "front_door": "POLYGON ((1.0677344010677345 94.51584918251585, -4.057390724057391 94.51584918251585, -4.057390724057391 126.6332999666333, -3.715715715715716 126.6332999666333, 1.0677344010677345 126.6332999666333, 1.0677344010677345 94.51584918251585))", "inner": "MULTIPOLYGON (((-1.1102230246251565e-16 197.74441107774442, 43.7344010677344 197.74441107774442, 43.7344010677344 226.7867867867868, 256 226.7867867867868, 256 130.6906906906907, 225.93259926593262 130.6906906906907, 225.93259926593262 29.213213213213216, 43.7344010677344 29.213213213213216, 43.7344010677344 92.08141474808141, -1.1102230246251565e-16 92.08141474808141, -1.1102230246251565e-16 197.74441107774442)))"}}
+
+/* ---------- generic WKT + geometry helpers ---------- */
+
+function parseWKT(wkt){
+  const rings = [];
+  const re = /\(\(([^()]+)\)\)/g;
+  let m;
+  while ((m = re.exec(wkt)) !== null){
+    const coords = m[1].split(',').map(pair => {
+      const parts = pair.trim().split(/\s+/).map(Number);
+      return [parts[0], parts[1]];
+    });
+    rings.push(coords);
+  }
+  return rings;
+}
+
+function bbox(points){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const [x,y] of points){
+    if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+  }
+  return {minX,minY,maxX,maxY,w:maxX-minX,h:maxY-minY,cx:(minX+maxX)/2,cy:(minY+maxY)/2};
+}
+
+function dist(a,b){ return Math.hypot(a[0]-b[0], a[1]-b[1]); }
+
+/* ============================================================
+   CORE: corner-junction extraction
+
+   A wall MULTIPOLYGON is a set of rectilinear "ribbon" outlines
+   (double-line wall convention: inner face + outer face traced as
+   one closed polygon). Every polygon vertex is a candidate corner,
+   but most vertices are just the ribbon's own thickness offsets,
+   not real structural nodes. The pipeline:
+
+     1. Collect every vertex from every wall ring.
+     2. Cluster vertices within `snapTol` of each other into a
+        single junction point (this is what merges the inner-face
+        and outer-face corners of a wall-ribbon bend into one node,
+        and merges two different ribbons meeting at a T/+ into one
+        node too).
+     3. For each junction, look at the wall edges that actually
+        touch it (within snapTol) and classify:
+          - skip if only near-collinear edges pass through (that's
+            a straight run of wall, not a corner)
+          - keep if the incident edges turn by more than
+            `angleTol` degrees from straight — this is an L, T, or +
+            junction, i.e. a real corner.
+     4. For each kept junction, measure the local wall thickness by
+        sampling the wall polygons' cross-section around the point,
+        and fit a square column box centered on the junction whose
+        half-size is (localThickness/2 - clearance), so the box
+        never crosses either wall face.
+   ============================================================ */
+
+function extractWallEdges(wallPolys){
+  // every consecutive pair of vertices in every ring, as a segment
+  const edges = [];
+  wallPolys.forEach(poly=>{
+    for (let i=0;i<poly.length;i++){
+      const a = poly[i], b = poly[(i+1)%poly.length];
+      if (dist(a,b) < 1e-6) continue;
+      edges.push([a,b]);
+    }
+  });
+  return edges;
+}
+
+function clusterVertices(wallPolys, snapTol){
+  const raw = [];
+  wallPolys.forEach(poly => poly.forEach(p => raw.push(p)));
+
+  const clusters = []; // {pts:[...], sx, sy, n}
+  for (const p of raw){
+    let found = null;
+    for (const c of clusters){
+      if (dist(p, [c.sx/c.n, c.sy/c.n]) <= snapTol){ found = c; break; }
+    }
+    if (found){ found.pts.push(p); found.sx += p[0]; found.sy += p[1]; found.n++; }
+    else clusters.push({ pts:[p], sx:p[0], sy:p[1], n:1 });
+  }
+  // second pass merge — cluster centers that drifted close together as they grew
+  let merged = true;
+  while (merged){
+    merged = false;
+    outer:
+    for (let i=0;i<clusters.length;i++){
+      for (let j=i+1;j<clusters.length;j++){
+        const ci=clusters[i], cj=clusters[j];
+        const pi=[ci.sx/ci.n, ci.sy/ci.n], pj=[cj.sx/cj.n, cj.sy/cj.n];
+        if (dist(pi,pj) <= snapTol){
+          ci.pts = ci.pts.concat(cj.pts); ci.sx+=cj.sx; ci.sy+=cj.sy; ci.n+=cj.n;
+          clusters.splice(j,1);
+          merged = true;
+          break outer;
+        }
+      }
+    }
+  }
+  return clusters.map(c => ({ x: c.sx/c.n, y: c.sy/c.n, n:c.n }));
+}
+
+function angleOf(a,b){ return Math.atan2(b[1]-a[1], b[0]-a[0]); }
+
+function normalizeAngleDeg(rad){
+  let d = rad * 180/Math.PI;
+  d = ((d % 180) + 180) % 180; // direction of a line, mod 180
+  return d;
+}
+
+// classify a junction: gather wall edges whose endpoint lies within
+// snapTol of the junction, look at the *directions* those edges run in.
+// A straight-through point has edges running in only ~1 direction
+// (mod 180deg). A real corner has edges running in 2+ distinct directions.
+function classifyJunction(junction, edges, snapTol, angleTolDeg){
+  const dirs = [];
+  for (const [a,b] of edges){
+    const nearA = dist([junction.x,junction.y], a) <= snapTol;
+    const nearB = dist([junction.x,junction.y], b) <= snapTol;
+    if (!nearA && !nearB) continue;
+    const far = nearA ? b : a;
+    if (dist([junction.x,junction.y], far) < 1e-6) continue;
+    const dirDeg = normalizeAngleDeg(angleOf([junction.x,junction.y], far));
+    dirs.push(dirDeg);
+  }
+  if (dirs.length === 0) return { isCorner:false, dirs:[] };
+
+  // cluster directions (mod 180) within angleTolDeg
+  const groups = [];
+  for (const d of dirs){
+    let placed = false;
+    for (const g of groups){
+      let diff = Math.abs(g.rep - d);
+      if (diff > 90) diff = 180 - diff; // wrap mod 180
+      if (diff <= angleTolDeg){ g.members.push(d); placed = true; break; }
+    }
+    if (!placed) groups.push({ rep:d, members:[d] });
+  }
+  return { isCorner: groups.length >= 2, dirs, groupCount: groups.length };
+}
+
+// local wall thickness at a junction: sample outward along the
+// junction's dominant wall directions and measure ribbon depth using
+// point-in-polygon against the wall MULTIPOLYGON.
+function pointInAnyPoly(pt, polys){
+  for (const poly of polys){
+    let x=pt[0], y=pt[1], inside=false;
+    for (let i=0,j=poly.length-1;i<poly.length;j=i++){
+      const xi=poly[i][0], yi=poly[i][1], xj=poly[j][0], yj=poly[j][1];
+      const intersect = ((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi);
+      if (intersect) inside=!inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
+function localWallThickness(junction, wallPolys, nominalDepth){
+  // probe along the 4 axis directions from the junction and find how
+  // far the wall extends before exiting the wall polygon, in each
+  // direction; thickness = min span across axis pairs that are both
+  // inside wall material near the junction.
+  const probeLen = nominalDepth * 3;
+  const step = Math.max(nominalDepth/12, 0.15);
+  function extent(dx,dy){
+    let r = 0;
+    for (let s=step; s<=probeLen; s+=step){
+      const pt = [junction.x + dx*s, junction.y + dy*s];
+      if (pointInAnyPoly(pt, wallPolys)) r = s; else break;
+    }
+    return r;
+  }
+  const east = extent(1,0), west = extent(-1,0), north = extent(0,-1), south = extent(0,1);
+  const xSpan = east + west, ySpan = north + south;
+  // thickness is the SMALLER of the two spans that still has material
+  // on both sides (that's the ribbon's cross-wall dimension at a corner)
+  const candidates = [];
+  if (east>0 && west>0) candidates.push(xSpan);
+  if (north>0 && south>0) candidates.push(ySpan);
+  if (candidates.length === 0){
+    // junction sits at an outer extremity; fall back to whichever
+    // single-sided extents exist, doubled, capped at nominal depth
+    const one = Math.max(east,west,north,south);
+    return one>0 ? Math.min(one*2, nominalDepth) : nominalDepth;
+  }
+  return Math.min(...candidates, nominalDepth * 1.35);
+}
+
+function buildColumns(data, opts){
+  opts = opts || {};
+  const snapTol = opts.snapTol != null ? opts.snapTol : 14;
+  const clearance = opts.clearance != null ? opts.clearance : 1.5;
+  const angleTolDeg = opts.angleTolDeg != null ? opts.angleTolDeg : 40;
+
+  const wallPolys = parseWKT(data.geometry_wkt.wall);
+  const nominalDepth = data.spec.meta.wall_depth;
+  const edges = extractWallEdges(wallPolys);
+  const junctions = clusterVertices(wallPolys, snapTol);
+
+  const columns = [];
+  for (const j of junctions){
+    const cls = classifyJunction(j, edges, snapTol, angleTolDeg);
+    if (!cls.isCorner) continue;
+
+    const thickness = localWallThickness(j, wallPolys, nominalDepth);
+    const half = Math.max(thickness/2 - clearance, thickness*0.28); // never collapse to zero
+    const box = {
+      minX: j.x - half, maxX: j.x + half,
+      minY: j.y - half, maxY: j.y + half,
+      cx: j.x, cy: j.y, size: half*2
+    };
+    columns.push({ junction:j, box, groupCount: cls.groupCount });
+  }
+
+  return { columns, junctionCount: junctions.length, wallPolys };
+}
+
+/* ---------- SVG rendering ---------- */
+
+const ROOM_COLORS = {
+  living:'var(--living)', bedroom:'var(--bedroom)', kitchen:'var(--kitchen)',
+  bathroom:'var(--bathroom)', balcony:'var(--balcony)'
+};
+const ROOM_LABELS = { living:'Living', bedroom:'Bedroom', kitchen:'Kitchen', bathroom:'Bath', balcony:'Balcony' };
+
+function ptsAttr(poly){ return poly.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' '); }
+
+function renderPlan(data, svgEl, opts){
+  const geo = data.geometry_wkt;
+  const result = buildColumns(data, opts);
+
+  let allPts = [];
+  ['living','bedroom','bathroom','kitchen','balcony','wall']
+    .forEach(k => parseWKT(geo[k]).forEach(p => { allPts = allPts.concat(p); }));
+  const gb = bbox(allPts);
+  const pad = Math.max(gb.w,gb.h) * 0.06 + 10;
+  const vb = [gb.minX-pad, gb.minY-pad, gb.w+2*pad, gb.h+2*pad];
+  svgEl.setAttribute('viewBox', vb.join(' '));
+  svgEl.setAttribute('preserveAspectRatio','xMidYMid meet');
+
+  const parts = [];
+  parts.push(`<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#ffffff"/>`);
+
+  ['living','bedroom','bathroom','kitchen','balcony'].forEach(type=>{
+    parseWKT(geo[type]).forEach(poly=>{
+      parts.push(`<polygon points="${ptsAttr(poly)}" fill="${ROOM_COLORS[type]}" fill-opacity="0.45" stroke="none"/>`);
+    });
+  });
+
+  parseWKT(geo.wall).forEach(w=>{
+    parts.push(`<polygon points="${ptsAttr(w)}" fill="#ffffff" stroke="#22252b" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`);
+  });
+
+  result.columns.forEach(col=>{
+    const b = col.box;
+    parts.push(`<rect x="${b.minX.toFixed(2)}" y="${b.minY.toFixed(2)}" width="${b.size.toFixed(2)}" height="${b.size.toFixed(2)}" fill="#22252b" stroke="#22252b" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`);
+  });
+
+  svgEl.innerHTML = parts.join('\n');
+  return result;
+}
+
+/* ---------- page wiring ---------- */
+
+let currentOpts = { snapTol:14, clearance:1.5, angleTolDeg:40 };
+
+function refresh(){
+  const svgEl = document.getElementById('plan-svg');
+  const result = renderPlan(PLAN_DATA, svgEl, currentOpts);
+
+  document.getElementById('plan-id-tag').textContent = '#' + PLAN_DATA.plan_id;
+  document.getElementById('col-count-tag').textContent = result.columns.length;
+
+  const typesPresent = [...new Set(PLAN_DATA.spec.rooms.map(r=>r.type))];
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = typesPresent.map(t=>{
+    const count = PLAN_DATA.spec.rooms.filter(r=>r.type===t).length;
+    return `<div class="legend-row"><span class="swatch" style="background:${ROOM_COLORS[t]}"></span>${ROOM_LABELS[t]}${count>1?' ×'+count:''}</div>`;
+  }).join('');
+
+  const m = PLAN_DATA.spec.meta;
+  document.getElementById('facts').innerHTML = `
+    <div><span class="k">Configuration</span> ${m.bhk}BHK</div>
+    <div><span class="k">Wall depth</span> ${m.wall_depth.toFixed(2)} u</div>
+    <div><span class="k">Wall junctions found</span> ${result.junctionCount}</div>
+    <div><span class="k">Columns placed</span> ${result.columns.length}</div>
+    <div><span class="k">Avg. column size</span> ${(result.columns.reduce((s,c)=>s+c.box.size,0)/Math.max(result.columns.length,1)).toFixed(2)} u</div>
+  `;
+}
+
+function wireControls(){
+  const snapSlider = document.getElementById('snapSlider');
+  const clearSlider = document.getElementById('clearSlider');
+  const angleSlider = document.getElementById('angleSlider');
+  snapSlider.addEventListener('input', ()=>{
+    currentOpts.snapTol = +snapSlider.value;
+    document.getElementById('snapVal').textContent = snapSlider.value;
+    refresh();
+  });
+  clearSlider.addEventListener('input', ()=>{
+    currentOpts.clearance = +clearSlider.value;
+    document.getElementById('clearVal').textContent = clearSlider.value;
+    refresh();
+  });
+  angleSlider.addEventListener('input', ()=>{
+    currentOpts.angleTolDeg = +angleSlider.value;
+    document.getElementById('angleVal').textContent = angleSlider.value;
+    refresh();
+  });
+}
+
+wireControls();
+refresh();
+</script>
+</body>
+</html>

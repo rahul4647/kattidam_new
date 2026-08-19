@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Floor Plan — Layout Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Archivo:wght@500;600;700;800&display=swap');
+
+  :root{
+    --paper:#faf8f3;
+    --sheet:#ffffff;
+    --ink:#22252b;
+    --ink-soft:#5a5f68;
+    --rule:#c9c3b4;
+    --living:#f4e6cf;
+    --bedroom:#dbe6ee;
+    --kitchen:#dfe9d6;
+    --bathroom:#e6dfee;
+    --balcony:#e9e6dc;
+    --door:#22252b;
+    --entry:#a3620d;
+    --entry-soft:#f1d9b3;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--paper);
+    background-image:
+      linear-gradient(var(--rule) 1px, transparent 1px),
+      linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+    background-size:28px 28px;
+    background-position:-1px -1px;
+    font-family:'Archivo',system-ui,sans-serif;
+    color:var(--ink);
+    min-height:100vh;
+    padding:28px 20px 40px;
+  }
+
+  .wrap{max-width:1180px;margin:0 auto;}
+
+  .masthead{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:24px;
+    border-bottom:2.5px solid var(--ink);
+    padding-bottom:14px;
+    margin-bottom:18px;
+    flex-wrap:wrap;
+  }
+  .masthead h1{
+    font-size:22px;
+    font-weight:800;
+    letter-spacing:0.02em;
+    margin:0 0 4px;
+    text-transform:uppercase;
+  }
+  .masthead .brief{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12.5px;
+    color:var(--ink-soft);
+    max-width:640px;
+    line-height:1.5;
+  }
+  .masthead .tag{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;
+    color:var(--ink-soft);
+    text-align:right;
+    line-height:1.7;
+  }
+  .masthead .tag b{color:var(--ink);}
+
+  .sheet-frame{
+    background:var(--sheet);
+    border:1.5px solid var(--ink);
+    box-shadow:0 1px 0 var(--ink), 4px 4px 0 rgba(34,37,43,0.06);
+    display:grid;
+    grid-template-columns:1fr 250px;
+  }
+  @media (max-width:760px){
+    .sheet-frame{grid-template-columns:1fr;}
+  }
+
+  .stage{
+    padding:20px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:520px;
+    border-right:1.5px solid var(--ink);
+  }
+  @media (max-width:760px){ .stage{border-right:none; border-bottom:1.5px solid var(--ink);} }
+
+  #plan-svg{width:100%; height:auto; max-height:76vh;}
+
+  .side{
+    padding:18px 18px 14px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .side h2{
+    font-size:10.5px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin:0 0 8px;
+    border-bottom:1px solid var(--rule);
+    padding-bottom:6px;
+  }
+
+  .legend-row{
+    display:flex;
+    align-items:center;
+    gap:9px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11.5px;
+    margin-bottom:6px;
+  }
+  .swatch{width:13px;height:13px;border:1.3px solid var(--ink); flex:none;}
+
+  .doorkey{display:flex; align-items:center; gap:9px; font-family:'IBM Plex Mono',monospace; font-size:11px; margin-bottom:7px;}
+  .doorkey svg{flex:none;}
+
+  .compass{
+    align-self:flex-start;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    color:var(--ink-soft);
+  }
+
+  .facts{font-family:'IBM Plex Mono',monospace; font-size:11.5px; line-height:1.85; color:var(--ink);}
+  .facts .k{color:var(--ink-soft);}
+
+  .titleblock{
+    margin-top:auto;
+    border-top:1.5px solid var(--ink);
+    padding-top:10px;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10px;
+    color:var(--ink-soft);
+    line-height:1.6;
+  }
+  .titleblock b{color:var(--ink); font-size:11px;}
+
+  .room-label{font-family:'Archivo',sans-serif; font-weight:700;}
+  .room-sub{font-family:'IBM Plex Mono',monospace;}
+
+  footer{
+    max-width:1180px;
+    margin:14px auto 0;
+    font-family:'IBM Plex Mono',monospace;
+    font-size:10.5px;
+    color:var(--ink-soft);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div>
+      <h1>Residential Floor Plan — 3BHK</h1>
+      <div class="brief">Rendered from a WKT room-geometry spec via a small in-browser layout engine: parses POLYGON / MULTIPOLYGON room &amp; wall geometry, resolves multi-instance rooms (bedrooms, bathrooms, balconies) to their spec IDs, and derives door swing arcs from adjacency.</div>
+    </div>
+    <div class="tag">PLAN <b id="plan-id-tag">—</b><br>SCALE <b>drawing units, NTS</b><br>ENTRY <b id="entry-tag">—</b></div>
+  </div>
+
+  <div class="sheet-frame">
+    <div class="stage">
+      <svg id="plan-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="side">
+      <div>
+        <h2>Room Key</h2>
+        <div id="legend"></div>
+      </div>
+      <div>
+        <h2>Door Symbols</h2>
+        <div class="doorkey">
+          <svg width="30" height="22" viewBox="0 0 30 22">
+            <line x1="2" y1="20" x2="2" y2="2" stroke="#22252b" stroke-width="2"/>
+            <path d="M2 2 A18 18 0 0 1 20 20" fill="none" stroke="#22252b" stroke-width="1" stroke-dasharray="2,2"/>
+          </svg>
+          <span>Interior door + swing</span>
+        </div>
+        <div class="doorkey">
+          <svg width="30" height="22" viewBox="0 0 30 22">
+            <line x1="2" y1="20" x2="2" y2="2" stroke="#a3620d" stroke-width="2.4"/>
+            <path d="M2 2 A18 18 0 0 1 20 20" fill="none" stroke="#a3620d" stroke-width="1.3" stroke-dasharray="2,2"/>
+          </svg>
+          <span>Front / entry door</span>
+        </div>
+        <div class="doorkey">
+          <svg width="30" height="22" viewBox="0 0 30 22">
+            <rect x="1" y="9" width="26" height="4" fill="#fff" stroke="#22252b" stroke-width="1.2"/>
+            <line x1="1" y1="11" x2="27" y2="11" stroke="#22252b" stroke-width="0.8"/>
+          </svg>
+          <span>Window</span>
+        </div>
+      </div>
+      <div>
+        <h2>Plan Facts</h2>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="compass">
+        <svg width="34" height="40" viewBox="0 0 34 40">
+          <polygon points="17,2 24,26 17,20 10,26" fill="#22252b"/>
+          <text x="17" y="38" text-anchor="middle" font-family="IBM Plex Mono" font-size="11" font-weight="600" fill="#22252b">N</text>
+        </svg>
+      </div>
+      <div class="titleblock">
+        <b>LAYOUT ENGINE</b><br>
+        WKT → SVG · double-line walls<br>
+        arc door swing · non-scaling ink
+      </div>
+    </div>
+  </div>
+
+</div>
+<footer>Geometry is schematic (design-grid units); not construction-accurate. Door swing direction is inferred geometrically toward the smaller adjoining room.</footer>
+
+<script>
+/* ============================================================
+   FLOOR PLAN LAYOUT ENGINE
+   Input: the plan JSON as produced by the generator (spec + geometry_wkt).
+   This block is generic — swap PLAN_DATA for any plan of the same schema.
+   ============================================================ */
+
+const PLAN_DATA = {"plan_id": 0, "prompt": "Design a 3BHK residential floor plan with 1 living, 3 bedrooms, 1 kitchen, 2 balconys, 3 bathrooms (10 rooms total), aspect ratio around 1.17. Entry through living 0.", "spec": {"meta": {"bhk": 3, "total_rooms": 10, "aspect_ratio": 1.17, "canvas_size": [256, 256], "wall_depth": 4.50299826766757, "entry_room": "living_0"}, "rooms": [{"id": "living_0", "type": "living", "area_frac": 0.409, "grid_pos": "middle-center", "aspect_ratio": 1.07, "width_frac": 0.707, "height_frac": 0.778}, {"id": "bedroom_1", "type": "bedroom", "area_frac": 0.151, "grid_pos": "bottom-left", "aspect_ratio": 1.29, "width_frac": 0.37, "height_frac": 0.337}, {"id": "bedroom_0", "type": "bedroom", "area_frac": 0.118, "grid_pos": "top-right", "aspect_ratio": 1.13, "width_frac": 0.306, "height_frac": 0.318}, {"id": "bedroom_2", "type": "bedroom", "area_frac": 0.108, "grid_pos": "top-left", "aspect_ratio": 1.04, "width_frac": 0.28, "height_frac": 0.318}, {"id": "kitchen_0", "type": "kitchen", "area_frac": 0.072, "grid_pos": "middle-right", "aspect_ratio": 0.93, "width_frac": 0.217, "height_frac": 0.274}, {"id": "balcony_0", "type": "balcony", "area_frac": 0.072, "grid_pos": "bottom-center", "aspect_ratio": 1.72, "width_frac": 0.294, "height_frac": 0.201}, {"id": "balcony_1", "type": "balcony", "area_frac": 0.061, "grid_pos": "bottom-left", "aspect_ratio": 1.28, "width_frac": 0.233, "height_frac": 0.214}, {"id": "bathroom_1", "type": "bathroom", "area_frac": 0.038, "grid_pos": "middle-right", "aspect_ratio": 1.56, "width_frac": 0.205, "height_frac": 0.155}, {"id": "bathroom_0", "type": "bathroom", "area_frac": 0.033, "grid_pos": "middle-left", "aspect_ratio": 1.35, "width_frac": 0.178, "height_frac": 0.155}, {"id": "bathroom_2", "type": "bathroom", "area_frac": 0.032, "grid_pos": "middle-left", "aspect_ratio": 1.42, "width_frac": 0.178, "height_frac": 0.147}], "adjacency": [{"from": "living_0", "to": "bathroom_1", "via": "via_door", "from_wall": "east", "to_wall": "west"}, {"from": "living_0", "to": "bedroom_0", "via": "via_door", "from_wall": "east", "to_wall": "west"}, {"from": "living_0", "to": "bedroom_1", "via": "via_door", "from_wall": "south", "to_wall": "north"}, {"from": "living_0", "to": "bedroom_2", "via": "via_door", "from_wall": "west", "to_wall": "east"}, {"from": "living_0", "to": "bathroom_0", "via": "via_door", "from_wall": "west", "to_wall": "east"}, {"from": "living_0", "to": "balcony_0", "via": "via_door", "from_wall": "south", "to_wall": "north"}, {"from": "living_0", "to": "kitchen_0", "via": "via_door", "from_wall": "east", "to_wall": "west"}, {"from": "bedroom_1", "to": "bathroom_2", "via": "via_door", "from_wall": "north", "to_wall": "south"}, {"from": "bedroom_1", "to": "balcony_1", "via": "via_door", "from_wall": "south", "to_wall": "north"}, {"from": "living_0", "to": "bathroom_2", "via": "via_opening", "from_wall": "west", "to_wall": "east"}, {"from": "bedroom_0", "to": "bathroom_1", "via": "via_opening", "from_wall": "south", "to_wall": "north"}, {"from": "bedroom_1", "to": "balcony_0", "via": "via_opening", "from_wall": "east", "to_wall": "west"}, {"from": "bedroom_2", "to": "bathroom_0", "via": "via_opening", "from_wall": "south", "to_wall": "north"}, {"from": "bathroom_0", "to": "bathroom_2", "via": "via_opening", "from_wall": "south", "to_wall": "north"}, {"from": "bathroom_1", "to": "kitchen_0", "via": "via_opening", "from_wall": "south", "to_wall": "north"}], "front_door": {"attached_to": "living_0", "wall": "north"}}, "geometry_wkt": {"living": "POLYGON ((97.83787145204992 160.41362768178385, 97.83787145204992 188.65970772442589, 199.63880880380225 188.65970772442589, 199.63880880380225 187.97184965575445, 199.63880880380225 129.02330869719717, 255.31214193132854 129.02330869719717, 255.31214193132854 187.97184965575445, 238.93760277617375 187.97184965575445, 238.93760277617375 188.65970772442589, 255.99999999999994 188.65970772442589, 255.99999999999994 128.33545062852573, 200.32656687247368 128.33545062852573, 200.32656687247368 91.49273752942744, 174.53666770310485 91.49273752942744, 174.53666770310485 19.035401767867448, 74.9135166348332 19.035401767867448, 74.9135166348332 160.41362768178385, 97.83787145204992 160.41362768178385))", "bedroom": "MULTIPOLYGON (((255.99999999999994 88.36565539910274, 255.99999999999994 19.035401767867448, 177.66374983342956 19.035401767867448, 177.66374983342956 88.36565539910274, 255.99999999999994 88.36565539910274)), ((94.71078932172522 236.96459823213254, 94.71078932172522 163.54070981210856, 1.1102230246251565e-16 163.54070981210856, 1.1102230246251565e-16 236.96459823213254, 94.71078932172522 236.96459823213254)), ((71.78643450450849 88.36565539910274, 71.78643450450849 19.035401767867448, 1.1102230246251565e-16 19.035401767867448, 0 88.36565539910274, 71.78643450450849 88.36565539910274)))", "bathroom": "MULTIPOLYGON (((71.78643450450849 125.20836849820104, 71.78643450450849 91.49273752942744, 26.199262648247682 91.49273752942744, 26.199262648247682 125.20836849820104, 71.78643450450849 125.20836849820104)), ((255.99999999999994 125.20836849820104, 255.99999999999994 91.49273752942744, 203.4536490027984 91.49273752942744, 203.4536490027984 125.20836849820104, 255.99999999999994 125.20836849820104)), ((71.78643450450849 160.41362768178385, 71.78643450450849 128.33545062852573, 26.199262648247682 128.33545062852573, 26.199262648247682 160.41362768178385, 71.78643450450849 160.41362768178385)))", "kitchen": "POLYGON ((214.7849575223204 188.6598077244259, 238.93760277617375 188.6598077244259, 238.93760277617375 187.97184965575445, 255.31214193132854 187.97184965575445, 255.31214193132854 129.02330869719717, 199.63880880380225 129.02330869719717, 199.63880880380225 187.97184965575445, 199.63880880380225 188.65970772442589, 214.7849575223204 188.65970772442589, 214.7849575223204 188.6598077244259))", "balcony": "MULTIPOLYGON (((98.52582952072136 192.474747923422, 98.52582952072136 236.2766401634611, 173.84870963443342 236.2766401634611, 173.84870963443342 193.16270599209344, 173.84870963443342 192.474747923422, 145.44911828721183 192.474747923422, 145.44911828721183 192.47474792342203, 126.92542086794298 192.47474792342203, 126.92542086794298 192.474747923422, 98.52582952072136 192.474747923422)), ((22.38422244925154 240.77963843112866, 22.38422244925154 287.4470750233198, 82.15129036556655 287.4470750233198, 82.15129036556655 240.77963843112866, 61.78545729134278 240.77963843112866, 43.1594190023542 240.77963843112866, 22.79358592813041 240.77963843112866, 22.38422244925154 240.77963843112866)))", "wall": "MULTIPOLYGON (((178.351707902101 92.18069559809886, 178.351707902101 19.723359836538883, 255.31204193132857 19.723359836538883, 255.31204193132857 59.84098076666814, 259.81504019899614 59.84098076666814, 259.81504019899614 15.220361568871313, 98.93519299960022 15.220361568871313, 98.93519299960022 19.723359836538883, 173.84870963443342 19.723359836538883, 173.84870963443342 92.18069559809886, 178.351707902101 92.18069559809886)), ((255.31204193132857 99.9586016967974, 259.81504019899614 99.9586016967974, 259.81504019899614 87.6776973304313, 197.18242793052903 87.6776973304313, 197.18242793052903 92.18069559809886, 255.31204193132857 92.18069559809886, 255.31204193132857 99.9586016967974)), ((259.81504019899614 193.16270599209344, 259.81504019899614 113.87695997867898, 255.31204193132857 113.87695997867898, 255.31204193132857 124.5204104295296, 204.14160707146982 124.5204104295296, 204.14160707146982 109.78332518989028, 199.63860880380224 109.78332518989028, 199.63860880380224 129.02340869719717, 255.31204193132857 129.02340869719717, 255.31204193132857 187.97174965575445, 238.93750277617374 187.97174965575445, 238.93750277617374 192.474747923422, 255.31204193132857 192.474747923422, 255.31204193132857 193.16270599209344, 259.81504019899614 193.16270599209344)), ((195.54497401501354 192.474747923422, 214.78505752232041 192.474747923422, 214.78505752232041 187.97174965575445, 195.54497401501354 187.97174965575445, 195.54497401501354 192.474747923422)), ((178.351707902101 193.16270599209344, 178.351707902101 165.86612179629546, 173.84870963443342 165.86612179629546, 173.84870963443342 187.97174965575445, 145.44911828721183 187.97174965575445, 145.44911828721183 192.474747923422, 173.84870963443342 192.474747923422, 173.84870963443342 193.16270599209344, 178.351707902101 193.16270599209344)), ((98.52582952072136 192.474747923422, 126.92542086794298 192.474747923422, 126.92542086794298 187.97174965575445, 98.52582952072136 187.97174965575445, 98.52582952072136 159.72566961311242, 94.02283125305378 159.72566961311242, 94.02283125305378 236.2766401634611, 61.78545729134278 236.2766401634611, 61.78545729134278 240.77963843112866, 98.52582952072136 240.77963843112866, 98.52582952072136 192.474747923422)), ((22.38422244925154 87.6776973304313, 22.38422244925154 111.01141562652688, 26.887220716919106 111.01141562652688, 26.887220716919106 92.18069559809886, 75.60147470350464 92.18069559809886, 75.60147470350464 87.6776973304313, 22.38422244925154 87.6776973304313)), ((59.226935548349836 164.22866788078, 75.60147470350464 164.22866788078, 75.60147470350464 109.78332518989028, 71.09847643583707 109.78332518989028, 71.09847643583707 124.5204104295296, 22.38422244925154 124.5204104295296, 22.38422244925154 145.80731133123084, 26.887220716919106 145.80731133123084, 26.887220716919106 129.02340869719717, 71.09847643583707 129.02340869719717, 71.09847643583707 159.72566961311242, 59.226935548349836 159.72566961311242, 59.226935548349836 164.22866788078)), ((71.09847643583707 19.723359836538883, 71.09847643583707 68.43761382312441, 75.60147470350464 68.43761382312441, 75.60147470350464 15.220361568871313, -3.8150401989961407 15.220361568871313, -3.8150401989961407 92.18069559809886, 0.6879580686714291 92.18069559809886, 0.6879580686714291 19.723359836538883, 71.09847643583707 19.723359836538883)), ((0.6879580686714291 164.22866788078, 40.39621551992182 164.22866788078, 40.39621551992182 159.72566961311242, -3.8150401989961407 159.72566961311242, -3.8150401989961407 240.77963843112866, 43.1594190023542 240.77963843112866, 43.1594190023542 236.2766401634611, 0.6879580686714291 236.2766401634611, 0.6879580686714291 164.22866788078)))", "door": "MULTIPOLYGON (((204.14160707146982 92.18069559809886, 199.63860880380224 92.18069559809886, 199.63860880380224 109.78332518989028, 204.14160707146982 109.78332518989028, 204.14160707146982 92.18069559809886)), ((178.351707902101 87.6776973304313, 178.351707902101 92.18069559809886, 197.18242793052903 92.18069559809886, 197.18242793052903 87.6776973304313, 178.351707902101 87.6776973304313)), ((75.60147470350464 159.72566961311242, 75.60147470350464 163.81930440190112, 75.60147470350464 164.22866788078, 94.02283125305378 164.22866788078, 94.02283125305378 159.72566961311242, 75.60147470350464 159.72566961311242)), ((75.60147470350464 68.43761382312441, 71.09847643583707 68.43761382312441, 71.09847643583707 87.6776973304313, 75.60147470350464 87.6776973304313, 75.60147470350464 68.43761382312441)), ((75.60147470350464 92.18069559809886, 71.09847643583707 92.18069559809886, 71.09847643583707 109.78332518989028, 75.60147470350464 109.78332518989028, 75.60147470350464 92.18069559809886)), ((40.39621551992182 159.72566961311242, 40.39621551992182 164.22866788078, 59.226935548349836 164.22866788078, 59.226935548349836 159.72566961311242, 40.39621551992182 159.72566961311242)), ((61.78545729134278 236.2766401634611, 61.78545729134278 240.77963843112866, 43.1594190023542 240.77963843112866, 43.1594190023542 236.2766401634611, 61.78545729134278 236.2766401634611)), ((145.44911828721183 187.97174965575445, 145.44911828721183 192.474747923422, 126.92542086794298 192.474747923422, 126.92542086794298 187.97174965575445, 145.44911828721183 187.97174965575445)))", "window": "MULTIPOLYGON (((259.81504019899614 59.84098076666814, 255.31204193132857 59.84098076666814, 255.31204193132857 87.6776973304313, 259.40567672011724 87.6776973304313, 259.81504019899614 87.6776973304313, 259.81504019899614 59.84098076666814)), ((0.6879580686714291 87.6776973304313, 0.6879580686714291 92.18069559809886, 22.38422244925154 92.18069559809886, 22.38422244925154 87.6776973304313, 0.6879580686714291 87.6776973304313)), ((259.81504019899614 99.9586016967974, 255.31204193132857 99.9586016967974, 255.31204193132857 113.87695997867898, 259.81504019899614 113.87695997867898, 259.81504019899614 99.9586016967974)), ((26.887220716919106 111.01141562652688, 22.38422244925154 111.01141562652688, 22.38422244925154 124.5204104295296, 26.887220716919106 124.5204104295296, 26.887220716919106 111.01141562652688)), ((26.887220716919106 145.80731133123084, 22.38422244925154 145.80731133123084, 22.38422244925154 159.72566961311242, 26.887220716919106 159.72566961311242, 26.887220716919106 145.80731133123084)), ((214.78505752232041 187.97174965575445, 214.78505752232041 192.474747923422, 238.93750277617374 192.474747923422, 238.93750277617374 187.97174965575445, 214.78505752232041 187.97174965575445)), ((178.351707902101 187.97174965575445, 178.351707902101 192.474747923422, 195.54497401501354 192.474747923422, 195.54497401501354 187.97174965575445, 178.351707902101 187.97174965575445)))", "front_door": "POLYGON ((75.60147470350464 15.220361568871313, 75.60147470350464 19.723359836538883, 98.93519299960022 19.723359836538883, 98.93519299960022 15.220361568871313, 75.60147470350464 15.220361568871313))", "inner": "MULTIPOLYGON (((1.1102230246251565e-16 19.035401767867448, -1.1102230246251565e-16 88.36565539910274, 26.199262648247682 88.36565539910274, 26.199262648247682 163.54070981210856, 1.1102230246251565e-16 163.54070981210856, 1.1102230246251565e-16 236.96459823213254, 94.71078932172522 236.96459823213254, 94.71078932172522 188.65970772442589, 255.99999999999994 188.65970772442589, 255.99999999999994 19.035401767867448, 1.1102230246251565e-16 19.035401767867448)))"}};
+
+/* ---------- generic WKT + geometry helpers ---------- */
+
+function parseWKT(wkt){
+  const rings = [];
+  const re = /\(\(([^()]+)\)\)/g;
+  let m;
+  while ((m = re.exec(wkt)) !== null){
+    const coords = m[1].split(',').map(pair => {
+      const parts = pair.trim().split(/\s+/).map(Number);
+      return [parts[0], parts[1]];
+    });
+    rings.push(coords);
+  }
+  return rings;
+}
+
+function bbox(points){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for (const [x,y] of points){
+    if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+  }
+  return {minX,minY,maxX,maxY,w:maxX-minX,h:maxY-minY,cx:(minX+maxX)/2,cy:(minY+maxY)/2};
+}
+
+function polygonCentroid(points){
+  let area=0, cx=0, cy=0;
+  for (let i=0;i<points.length;i++){
+    const [x0,y0]=points[i];
+    const [x1,y1]=points[(i+1)%points.length];
+    const cross = x0*y1 - x1*y0;
+    area += cross; cx += (x0+x1)*cross; cy += (y0+y1)*cross;
+  }
+  area *= 0.5;
+  if (Math.abs(area) < 1e-6) return bbox(points); // degenerate fallback
+  return {cx: cx/(6*area), cy: cy/(6*area)};
+}
+
+function pointInPolygon(pt, poly){
+  let x=pt[0], y=pt[1], inside=false;
+  for (let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const xi=poly[i][0], yi=poly[i][1], xj=poly[j][0], yj=poly[j][1];
+    const intersect = ((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi);
+    if (intersect) inside=!inside;
+  }
+  return inside;
+}
+
+function permutations(arr){
+  if (arr.length<=1) return [arr];
+  const out=[];
+  for (let i=0;i<arr.length;i++){
+    const rest = arr.slice(0,i).concat(arr.slice(i+1));
+    for (const p of permutations(rest)) out.push([arr[i],...p]);
+  }
+  return out;
+}
+
+// Resolve which sub-polygon of a MULTIPOLYGON belongs to which room spec id,
+// by matching each polygon's bbox footprint to the spec's width_frac/height_frac.
+function matchPolygonsToRooms(polys, roomSpecs, canvasW, canvasH){
+  const bxs = polys.map(bbox);
+  const expected = roomSpecs.map(r => ({w:r.width_frac*canvasW, h:r.height_frac*canvasH}));
+  let bestPerm=null, bestCost=Infinity;
+  for (const perm of permutations([...Array(polys.length).keys()])){
+    let cost=0;
+    for (let i=0;i<perm.length;i++){
+      const b=bxs[perm[i]], e=expected[i];
+      cost += Math.abs(b.w-e.w) + Math.abs(b.h-e.h);
+    }
+    if (cost<bestCost){ bestCost=cost; bestPerm=perm; }
+  }
+  const out={};
+  bestPerm.forEach((polyIdx, specIdx) => {
+    out[roomSpecs[specIdx].id] = { poly: polys[polyIdx], bbox: bxs[polyIdx] };
+  });
+  return out;
+}
+
+/* ---------- build the room registry ---------- */
+
+function buildEngine(data){
+  const spec = data.spec, geo = data.geometry_wkt;
+  const canvasW = spec.meta.canvas_size[0], canvasH = spec.meta.canvas_size[1];
+
+  const typeToRooms = {};
+  for (const r of spec.rooms) (typeToRooms[r.type] = typeToRooms[r.type]||[]).push(r);
+
+  const roomGeom = {}; // id -> {poly,bbox,type,area_frac,centroid}
+  for (const type of Object.keys(typeToRooms)){
+    const polys = parseWKT(geo[type]);
+    const specs = typeToRooms[type];
+    const assign = matchPolygonsToRooms(polys, specs, canvasW, canvasH);
+    for (const id of Object.keys(assign)){
+      const s = specs.find(x=>x.id===id);
+      roomGeom[id] = {
+        ...assign[id], type, area_frac: s.area_frac,
+        centroid: polygonCentroid(assign[id].poly)
+      };
+    }
+  }
+
+  // reading-order numbering per type (top-to-bottom, left-to-right)
+  for (const type of Object.keys(typeToRooms)){
+    const ids = Object.keys(roomGeom).filter(id=>roomGeom[id].type===type);
+    ids.sort((a,b)=>{
+      const A=roomGeom[a].bbox, B=roomGeom[b].bbox;
+      if (Math.abs(A.cy-B.cy) > 20) return A.cy-B.cy;
+      return A.cx-B.cx;
+    });
+    ids.forEach((id,i)=>{ roomGeom[id].displayNum = i+1; roomGeom[id].displayCount = ids.length; });
+  }
+
+  function findRoom(pt){
+    for (const id of Object.keys(roomGeom)) if (pointInPolygon(pt, roomGeom[id].poly)) return id;
+    return null;
+  }
+
+  function computeDoorArc(doorPoly){
+    const b = bbox(doorPoly);
+    const horizontal = b.w >= b.h;
+    const eps = Math.max(b.w,b.h,10)*0.6 + 8;
+    let sideA, sideB;
+    if (horizontal){ sideA = findRoom([b.cx,b.minY-eps]); sideB = findRoom([b.cx,b.maxY+eps]); }
+    else { sideA = findRoom([b.minX-eps,b.cy]); sideB = findRoom([b.maxX+eps,b.cy]); }
+
+    let target;
+    if (sideA===null) target='B';
+    else if (sideB===null) target='A';
+    else {
+      const aArea = roomGeom[sideA] ? roomGeom[sideA].area_frac : 1;
+      const bArea = roomGeom[sideB] ? roomGeom[sideB].area_frac : 1;
+      target = aArea<=bArea ? 'A' : 'B';
+    }
+
+    let hinge, closedPt, openPt, span;
+    if (horizontal){
+      span=b.w; hinge=[b.minX,b.cy]; closedPt=[b.maxX,b.cy];
+      openPt = target==='A' ? [b.minX,b.cy-span] : [b.minX,b.cy+span];
+    } else {
+      span=b.h; hinge=[b.cx,b.minY]; closedPt=[b.cx,b.maxY];
+      openPt = target==='A' ? [b.cx-span,b.minY] : [b.cx+span,b.minY];
+    }
+    const a1 = Math.atan2(closedPt[1]-hinge[1], closedPt[0]-hinge[0]);
+    const a2 = Math.atan2(openPt[1]-hinge[1], openPt[0]-hinge[0]);
+    return {hinge, closedPt, openPt, span, a1, a2, sideA, sideB, target, bbox:b};
+  }
+
+  return {spec, geo, canvasW, canvasH, roomGeom, findRoom, computeDoorArc};
+}
+
+/* ---------- SVG rendering ---------- */
+
+const ROOM_COLORS = {
+  living:'var(--living)', bedroom:'var(--bedroom)', kitchen:'var(--kitchen)',
+  bathroom:'var(--bathroom)', balcony:'var(--balcony)'
+};
+const ROOM_LABELS = { living:'Living', bedroom:'Bedroom', kitchen:'Kitchen', bathroom:'Bath', balcony:'Balcony' };
+
+function ptsAttr(poly){ return poly.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' '); }
+
+function arcPath(hinge, radius, a1, a2, segments){
+  segments = segments || 20;
+  let d = 'M ' + (hinge[0]+radius*Math.cos(a1)).toFixed(2) + ' ' + (hinge[1]+radius*Math.sin(a1)).toFixed(2) + ' ';
+  for (let i=1;i<=segments;i++){
+    const t = a1 + (a2-a1)*i/segments;
+    d += 'L ' + (hinge[0]+radius*Math.cos(t)).toFixed(2) + ' ' + (hinge[1]+radius*Math.sin(t)).toFixed(2) + ' ';
+  }
+  return d;
+}
+
+function renderPlan(data, svgEl){
+  const eng = buildEngine(data);
+  const geo = eng.geo;
+
+  // global bbox across all geometry layers, for the viewBox
+  let allPts = [];
+  ['living','bedroom','bathroom','kitchen','balcony','wall','door','window','front_door']
+    .forEach(k => parseWKT(geo[k]).forEach(p => { allPts = allPts.concat(p); }));
+  const gb = bbox(allPts);
+  const pad = Math.max(gb.w,gb.h) * 0.06 + 10;
+  const vb = [gb.minX-pad, gb.minY-pad, gb.w+2*pad, gb.h+2*pad];
+  svgEl.setAttribute('viewBox', vb.join(' '));
+  svgEl.setAttribute('preserveAspectRatio','xMidYMid meet');
+
+  const parts = [];
+
+  // --- paper background for the drawing area ---
+  parts.push(`<rect x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}" fill="#ffffff"/>`);
+
+  // --- room tint fills (subtle, sit under the wall linework) ---
+  Object.keys(eng.roomGeom).forEach(id=>{
+    const r = eng.roomGeom[id];
+    parts.push(`<polygon points="${ptsAttr(r.poly)}" fill="${ROOM_COLORS[r.type]}" fill-opacity="0.55" stroke="none"/>`);
+  });
+
+  // --- windows (drawn before walls so wall linework caps them cleanly) ---
+  parseWKT(geo.window).forEach(w=>{
+    const b = bbox(w);
+    parts.push(`<rect x="${b.minX.toFixed(2)}" y="${b.minY.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" fill="#ffffff" stroke="#22252b" stroke-width="1" vector-effect="non-scaling-stroke"/>`);
+    if (b.w >= b.h){
+      const midY = b.cy;
+      parts.push(`<line x1="${b.minX.toFixed(2)}" y1="${midY.toFixed(2)}" x2="${b.maxX.toFixed(2)}" y2="${midY.toFixed(2)}" stroke="#22252b" stroke-width="0.8" vector-effect="non-scaling-stroke"/>`);
+    } else {
+      const midX = b.cx;
+      parts.push(`<line x1="${midX.toFixed(2)}" y1="${b.minY.toFixed(2)}" x2="${midX.toFixed(2)}" y2="${b.maxY.toFixed(2)}" stroke="#22252b" stroke-width="0.8" vector-effect="non-scaling-stroke"/>`);
+    }
+  });
+
+  // --- walls: outline only -> double-line wall convention ---
+  parseWKT(geo.wall).forEach(w=>{
+    parts.push(`<polygon points="${ptsAttr(w)}" fill="#ffffff" stroke="#22252b" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`);
+  });
+
+  // --- interior doors: opening + hinge leaf + swing arc ---
+  parseWKT(geo.door).forEach(d=>{
+    const info = eng.computeDoorArc(d);
+    const b = info.bbox;
+    // clear the opening back to paper so the wall's double line breaks cleanly
+    parts.push(`<rect x="${b.minX.toFixed(2)}" y="${b.minY.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" fill="#ffffff"/>`);
+    parts.push(`<line x1="${info.hinge[0].toFixed(2)}" y1="${info.hinge[1].toFixed(2)}" x2="${info.openPt[0].toFixed(2)}" y2="${info.openPt[1].toFixed(2)}" stroke="#22252b" stroke-width="1.4" vector-effect="non-scaling-stroke"/>`);
+    parts.push(`<path d="${arcPath(info.hinge, info.span, info.a1, info.a2)}" fill="none" stroke="#22252b" stroke-width="1" stroke-dasharray="2.4,2.4" vector-effect="non-scaling-stroke"/>`);
+    parts.push(`<circle cx="${info.hinge[0].toFixed(2)}" cy="${info.hinge[1].toFixed(2)}" r="1.3" fill="#22252b"/>`);
+  });
+
+  // --- front door: same symbol, entry accent colour + label ---
+  parseWKT(geo.front_door).forEach(d=>{
+    const info = eng.computeDoorArc(d);
+    const b = info.bbox;
+    parts.push(`<rect x="${b.minX.toFixed(2)}" y="${b.minY.toFixed(2)}" width="${b.w.toFixed(2)}" height="${b.h.toFixed(2)}" fill="#ffffff"/>`);
+    parts.push(`<line x1="${info.hinge[0].toFixed(2)}" y1="${info.hinge[1].toFixed(2)}" x2="${info.openPt[0].toFixed(2)}" y2="${info.openPt[1].toFixed(2)}" stroke="#a3620d" stroke-width="2" vector-effect="non-scaling-stroke"/>`);
+    parts.push(`<path d="${arcPath(info.hinge, info.span, info.a1, info.a2)}" fill="none" stroke="#a3620d" stroke-width="1.3" stroke-dasharray="2.6,2.6" vector-effect="non-scaling-stroke"/>`);
+    parts.push(`<circle cx="${info.hinge[0].toFixed(2)}" cy="${info.hinge[1].toFixed(2)}" r="1.6" fill="#a3620d"/>`);
+    const lx = b.cx, ly = b.minY - 6;
+    parts.push(`<text x="${lx.toFixed(2)}" y="${ly.toFixed(2)}" text-anchor="middle" font-family="IBM Plex Mono" font-size="7" font-weight="600" fill="#a3620d" letter-spacing="0.5">ENTRY</text>`);
+  });
+
+  // --- room labels (on top of everything) ---
+  Object.keys(eng.roomGeom).forEach(id=>{
+    const r = eng.roomGeom[id];
+    const c = r.centroid;
+    const short = Math.min(r.bbox.w, r.bbox.h);
+    const nameSize = Math.max(6.5, Math.min(10.5, short*0.16));
+    const showSub = r.bbox.h > 34 && r.bbox.w > 34;
+    const label = r.displayCount > 1 ? `${ROOM_LABELS[r.type]} ${r.displayNum}` : ROOM_LABELS[r.type];
+    let y = c.cy;
+    if (showSub) y -= nameSize*0.35;
+    parts.push(`<text x="${c.cx.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="middle" font-family="Archivo" font-weight="700" font-size="${nameSize.toFixed(2)}" fill="#22252b" letter-spacing="0.3">${label.toUpperCase()}</text>`);
+    if (showSub){
+      const subSize = nameSize*0.62;
+      parts.push(`<text x="${c.cx.toFixed(2)}" y="${(y+nameSize*0.95).toFixed(2)}" text-anchor="middle" dominant-baseline="middle" font-family="IBM Plex Mono" font-size="${subSize.toFixed(2)}" fill="#5a5f68">${(r.area_frac*100).toFixed(1)}% of area</text>`);
+    }
+  });
+
+  svgEl.innerHTML = parts.join('\n');
+  return eng;
+}
+
+/* ---------- page wiring ---------- */
+
+function initPage(data){
+  const svgEl = document.getElementById('plan-svg');
+  const eng = renderPlan(data, svgEl);
+
+  document.getElementById('plan-id-tag').textContent = '#' + data.plan_id;
+  document.getElementById('entry-tag').textContent = data.spec.front_door.attached_to.toUpperCase() + ' · ' + data.spec.front_door.wall.toUpperCase() + ' WALL';
+
+  // legend
+  const typesPresent = [...new Set(data.spec.rooms.map(r=>r.type))];
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = typesPresent.map(t=>{
+    const count = data.spec.rooms.filter(r=>r.type===t).length;
+    return `<div class="legend-row"><span class="swatch" style="background:${ROOM_COLORS[t]}"></span>${ROOM_LABELS[t]}${count>1?' ×'+count:''}</div>`;
+  }).join('');
+
+  // facts
+  const m = data.spec.meta;
+  const doorCount = parseWKT(data.geometry_wkt.door).length;
+  const windowCount = parseWKT(data.geometry_wkt.window).length;
+  document.getElementById('facts').innerHTML = `
+    <div><span class="k">Configuration</span> ${m.bhk}BHK</div>
+    <div><span class="k">Rooms total</span> ${m.total_rooms}</div>
+    <div><span class="k">Target aspect</span> ${m.aspect_ratio}</div>
+    <div><span class="k">Wall depth</span> ${m.wall_depth.toFixed(2)} u</div>
+    <div><span class="k">Interior doors</span> ${doorCount}</div>
+    <div><span class="k">Windows</span> ${windowCount}</div>
+  `;
+}
+
+initPage(PLAN_DATA);
+</script>
+</body>
+</html>
