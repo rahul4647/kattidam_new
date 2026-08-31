@@ -33,10 +33,10 @@
     font-family:'Archivo',system-ui,sans-serif;
     color:var(--ink);
     min-height:100vh;
-    padding:28px 20px 40px;
+    padding:16px 20px 24px;
   }
 
-  .wrap{max-width:1180px;margin:0 auto;}
+  .wrap{max-width:100%; width:100%; margin:0 auto;}
 
   .masthead{
     display:flex;
@@ -76,7 +76,10 @@
     border:1.5px solid var(--ink);
     box-shadow:0 1px 0 var(--ink), 4px 4px 0 rgba(34,37,43,0.06);
     display:grid;
-    grid-template-columns:1fr 260px;
+    grid-template-columns:1fr 280px;
+    width:100%;
+    height:calc(100vh - 170px);
+    min-height:560px;
   }
   @media (max-width:760px){
     .sheet-frame{grid-template-columns:1fr;}
@@ -157,7 +160,7 @@
       <h1>Column Layout — Corner Engine</h1>
       <div class="brief">Takes the same WKT wall geometry as the floor-plan engine and derives a structural column grid: clusters wall-corner vertices into junctions, filters to true corner/T/+ nodes, and fits a column box centered on each — sized to stay strictly inside the local wall thickness.</div>
     </div>
-    <div class="tag">PLAN <b id="plan-id-tag">—</b><br>MODE <b>corner-junctions only</b><br>COLUMNS <b id="col-count-tag">—</b></div>
+    <div class="tag">LAYOUT <b id="plan-id-tag">—</b><br>MODE <b>corner-junctions only</b><br>COLUMNS <b id="col-count-tag">—</b></div>
   </div>
 
   <div class="sheet-frame">
@@ -484,7 +487,7 @@ function refresh(){
   const svgEl = document.getElementById('plan-svg');
   const result = renderPlan(PLAN_DATA, svgEl, currentOpts);
 
-  document.getElementById('plan-id-tag').textContent = '#' + PLAN_DATA.plan_id;
+  document.getElementById('plan-id-tag').textContent = (PLAN_DATA.spec?.meta?.bhk ? PLAN_DATA.spec.meta.bhk + 'BHK' : 'Residential');
   document.getElementById('col-count-tag').textContent = result.columns.length;
 
   const typesPresent = [...new Set(PLAN_DATA.spec.rooms.map(r=>r.type))];

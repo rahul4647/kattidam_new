@@ -34,10 +34,10 @@
     font-family:'Archivo',system-ui,sans-serif;
     color:var(--ink);
     min-height:100vh;
-    padding:28px 20px 40px;
+    padding:16px 20px 24px;
   }
 
-  .wrap{max-width:1180px;margin:0 auto;}
+  .wrap{max-width:100%; width:100%; margin:0 auto;}
 
   .masthead{
     display:flex;
@@ -77,7 +77,10 @@
     border:1.5px solid var(--ink);
     box-shadow:0 1px 0 var(--ink), 4px 4px 0 rgba(34,37,43,0.06);
     display:grid;
-    grid-template-columns:1fr 250px;
+    grid-template-columns:1fr 280px;
+    width:100%;
+    height:calc(100vh - 170px);
+    min-height:560px;
   }
   @media (max-width:760px){
     .sheet-frame{grid-template-columns:1fr;}
@@ -169,7 +172,7 @@
       <h1>Residential Floor Plan — 3BHK</h1>
       <div class="brief">Rendered from a WKT room-geometry spec via a small in-browser layout engine: parses POLYGON / MULTIPOLYGON room &amp; wall geometry, resolves multi-instance rooms (bedrooms, bathrooms, balconies) to their spec IDs, and derives door swing arcs from adjacency.</div>
     </div>
-    <div class="tag">PLAN <b id="plan-id-tag">—</b><br>SCALE <b>drawing units, NTS</b><br>ENTRY <b id="entry-tag">—</b></div>
+    <div class="tag">LAYOUT <b id="plan-id-tag">—</b><br>SCALE <b>drawing units, NTS</b><br>ENTRY <b id="entry-tag">—</b></div>
   </div>
 
   <div class="sheet-frame">
@@ -498,7 +501,7 @@ function initPage(data){
   const svgEl = document.getElementById('plan-svg');
   const eng = renderPlan(data, svgEl);
 
-  document.getElementById('plan-id-tag').textContent = '#' + data.plan_id;
+  document.getElementById('plan-id-tag').textContent = (data.spec?.meta?.bhk ? data.spec.meta.bhk + 'BHK' : 'Residential');
   document.getElementById('entry-tag').textContent = data.spec.front_door.attached_to.toUpperCase() + ' · ' + data.spec.front_door.wall.toUpperCase() + ' WALL';
 
   // legend
